@@ -1,0 +1,136 @@
+<!doctype html>
+<html lang="si"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>SLVPWMR</title>
+<style>
+:root{--bg:#fff;--fg:#14161a;--mut:#667085;--card:#f2f4f7;--ac:#2563eb;--bd:#d6dae0;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#101216;--fg:#eceff3;--mut:#9aa3b0;--card:#1b1f26;--ac:#5b8cff;--bd:#2d333d}}
+:root[data-theme="dark"]{--bg:#101216;--fg:#eceff3;--mut:#9aa3b0;--card:#1b1f26;--ac:#5b8cff;--bd:#2d333d}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.5 system-ui,-apple-system,"Noto Sans Sinhala",sans-serif}
+main{max-width:720px;margin:0 auto;padding:16px}
+h1{font-size:22px;margin:0 0 2px}p.s{color:var(--mut);margin:0 0 14px;font-size:14px}
+.card{background:var(--card);border:1px solid var(--bd);border-radius:14px;padding:12px;margin:12px 0}
+button,select,label.b{font:inherit;border-radius:10px;border:1px solid var(--bd);background:var(--bg);color:var(--fg);padding:10px 14px}
+button.p,label.p{background:var(--ac);color:#fff;border-color:var(--ac)}
+input[type=file]{display:none}canvas{width:100%;height:auto;display:block;border-radius:10px;touch-action:none;background:#000}
+.row{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px;align-items:center}
+.chips label{border:1px solid var(--bd);background:var(--bg);border-radius:20px;padding:4px 12px;font-size:14px}
+input[type=range]{width:100%}#st{color:var(--mut);font-size:14px;min-height:20px}
+#res a{display:block;padding:8px 0;color:var(--ac);word-break:break-all}
+</style></head><body><main>
+<h1>SLVPWMR</h1>
+<p class="s">Watermark remover &amp; exporter — phone, tablet, PC; ඕනෑම browser එකක</p>
+
+<div class="card">
+<div class="row"><label class="b p">වීඩියෝ / පින්තූරයක් තෝරන්න<input id="file" type="file" accept="video/*,image/*"></label></div>
+<div id="work" hidden>
+<p class="s" style="margin:10px 0 6px">Watermark එක මතින් ඇඟිල්ලෙන් කොටුවක් අඳින්න (කීපයක් අඳින්න පුළුවන්)</p>
+<canvas id="cv"></canvas>
+<input id="sl" type="range" min="0" max="1000" value="0" hidden>
+<div class="row"><button id="auto" hidden>Auto හොයන්න</button><button id="clr">සලකුණු මකන්න</button></div>
+</div></div>
+
+<div class="card" id="opts" hidden>
+<b>Quality (සියල්ල එකවර තෝරන්න පුළුවන්)</b>
+<div class="row chips" id="qs"></div>
+<div class="row"><select id="asp"><option value="original">Original size</option><option>16:9</option><option>9:16</option><option>1:1</option><option>4:5</option><option>4:3</option></select>
+<select id="fit"><option value="pad">Pad (කළු තීරු)</option><option value="crop">Crop (පිරවීම)</option></select>
+<select id="fmt"><option value="png">PNG</option><option value="jpeg">JPG</option><option value="webp">WEBP</option></select></div>
+<div class="row"><button class="p" id="go">Export කරන්න</button><button id="stop">නවත්වන්න</button></div>
+<p class="s">වීඩියෝ export වෙන්නේ වීඩියෝව play වෙමින්, ඒ නිසා වීඩියෝවේ කාලයම ගත වෙනවා. Tab එක සහ screen එක on තියන්න. 4K/8K දුරකථන වලින් අසාර්ථක විය හැක.</p>
+<div id="st"></div><div id="res"></div>
+</div>
+</main>
+<script>
+const $=s=>document.querySelector(s);
+let kind=null,media=null,SW=0,SH=0,cancel=false,actx=null,adest=null,drag=null;
+const mc=document.createElement('canvas'),cv=$('#cv'),cx=cv.getContext('2d');
+const st=t=>$('#st').textContent=t;
+$('#qs').innerHTML=[144,240,360,480,720,1080,1440,2160,4320].map(q=>`<label><input type="checkbox" class="q" value="${q}" ${q==1080?'checked':''}> ${q}p</label>`).join('');
+
+function draw(){if(!media)return;const s=cv.width/SW;cx.drawImage(media,0,0,cv.width,cv.height);cx.globalAlpha=.5;cx.drawImage(mc,0,0,cv.width,cv.height);cx.globalAlpha=1;
+ if(drag){cx.strokeStyle='#f33';cx.lineWidth=2;const[a,b]=[drag.a,drag.b];cx.strokeRect(Math.min(a[0],b[0])*s,Math.min(a[1],b[1])*s,Math.abs(a[0]-b[0])*s,Math.abs(a[1]-b[1])*s)}}
+const seek=t=>new Promise(r=>{if(Math.abs(media.currentTime-t)<1e-3)return r();media.onseeked=()=>{media.onseeked=draw;r()};media.currentTime=t});
+
+$('#file').onchange=async e=>{const f=e.target.files[0];if(!f)return;const url=URL.createObjectURL(f);
+ try{if(f.type.startsWith('video')){kind='v';const v=document.createElement('video');v.src=url;v.playsInline=true;v.preload='auto';
+   await new Promise((r,j)=>{v.onloadeddata=r;v.onerror=j});media=v;SW=v.videoWidth;SH=v.videoHeight;v.onseeked=draw;actx=null}
+  else{kind='i';const im=new Image();im.src=url;await im.decode();media=im;SW=im.naturalWidth;SH=im.naturalHeight}}
+ catch(x){st('ගොනුව කියවිය නොහැකි විය');return}
+ mc.width=SW;mc.height=SH;const c=mc.getContext('2d');c.fillStyle='rgb(255,0,0)';
+ cv.width=Math.min(SW,1280);cv.height=Math.round(SH*cv.width/SW);
+ $('#work').hidden=$('#opts').hidden=false;$('#sl').hidden=$('#auto').hidden=kind!=='v';
+ $('#fmt').hidden=kind!=='i';$('#res').innerHTML='';st(`${SW}×${SH}`);draw()};
+$('#sl').oninput=e=>{media.currentTime=e.target.value/1000*media.duration};
+$('#clr').onclick=()=>{mc.getContext('2d').clearRect(0,0,SW,SH);draw()};
+
+const pt=e=>{const r=cv.getBoundingClientRect();return[(e.clientX-r.left)/r.width*SW,(e.clientY-r.top)/r.height*SH]};
+cv.onpointerdown=e=>{if(!media)return;cv.setPointerCapture(e.pointerId);drag={a:pt(e),b:pt(e)}};
+cv.onpointermove=e=>{if(drag){drag.b=pt(e);draw()}};
+cv.onpointerup=()=>{if(!drag)return;const[a,b]=[drag.a,drag.b];mc.getContext('2d').fillRect(Math.min(a[0],b[0]),Math.min(a[1],b[1]),Math.abs(a[0]-b[0]),Math.abs(a[1]-b[1]));drag=null;draw()};
+
+// Auto: static pixels with strong edges across many frames = watermark
+$('#auto').onclick=async()=>{const w=Math.min(480,SW),h=Math.round(SH*w/SW),N=14,n=w*h;
+ const c=document.createElement('canvas');c.width=w;c.height=h;const x=c.getContext('2d',{willReadFrequently:true});
+ const sum=new Float32Array(n),sq=new Float32Array(n);
+ for(let i=0;i<N;i++){st(`පරීක්ෂා කරමින්… ${i+1}/${N}`);await seek(media.duration*(i+.5)/N);x.drawImage(media,0,0,w,h);
+  const d=x.getImageData(0,0,w,h).data;for(let p=0;p<n;p++){const g=.3*d[p*4]+.59*d[p*4+1]+.11*d[p*4+2];sum[p]+=g;sq[p]+=g*g}}
+ const mean=new Float32Array(n),m=new Uint8Array(n);
+ for(let p=0;p<n;p++)mean[p]=sum[p]/N;
+ for(let y=1;y<h-1;y++)for(let X=1;X<w-1;X++){const p=y*w+X,sd=Math.sqrt(Math.max(0,sq[p]/N-mean[p]*mean[p]));
+  const gr=Math.abs(mean[p+1]-mean[p-1])+Math.abs(mean[p+w]-mean[p-w]);if(sd<7&&gr>30)m[p]=1}
+ let cur=m;for(let k=0;k<2;k++){const o=new Uint8Array(n);for(let y=3;y<h-3;y++)for(let X=3;X<w-3;X++){let f=0;for(let dy=-3;dy<=3&&!f;dy++)for(let dx=-3;dx<=3;dx++)if(cur[(y+dy)*w+X+dx]){f=1;break}o[y*w+X]=f}cur=o}
+ const id=x.createImageData(w,h);for(let p=0;p<n;p++)if(cur[p]){id.data[p*4]=255;id.data[p*4+3]=255}
+ x.putImageData(id,0,0);mc.getContext('2d').drawImage(c,0,0,SW,SH);await seek(0);draw();st('Auto සලකුණු කළා — අවශ්‍ය නම් වෙනස් කරන්න')};
+
+// Onion-peel inpaint: fill masked pixels layer by layer from known neighbours (plan built once, reused per frame)
+function mkPlan(m,w,h){const known=new Uint8Array(w*h);let todo=[];for(let i=0;i<m.length;i++){if(m[i])todo.push(i);else known[i]=1}
+ const order=[],cnt=[],nb=[];
+ while(todo.length){const layer=[],rest=[];
+  for(const p of todo){const x=p%w,y=(p/w)|0,l=[];
+   for(let dy=-2;dy<=2;dy++)for(let dx=-2;dx<=2;dx++){const X=x+dx,Y=y+dy;if((dx||dy)&&X>=0&&Y>=0&&X<w&&Y<h&&known[Y*w+X])l.push(Y*w+X)}
+   if(l.length){layer.push(p);cnt.push(l.length);for(const q of l)nb.push(q)}else rest.push(p)}
+  if(!layer.length)break;for(const p of layer){known[p]=1;order.push(p)}todo=rest}
+ return{order:Int32Array.from(order),cnt:Int32Array.from(cnt),nb:Int32Array.from(nb)}}
+function apply(d,P){let k=0;for(let i=0;i<P.order.length;i++){const n=P.cnt[i];let r=0,g=0,b=0;for(let j=0;j<n;j++){const q=P.nb[k++]*4;r+=d[q];g+=d[q+1];b+=d[q+2]}const p=P.order[i]*4;d[p]=r/n;d[p+1]=g/n;d[p+2]=b/n;d[p+3]=255}}
+
+function target(Q){const A={'16:9':16/9,'9:16':9/16,'1:1':1,'4:5':.8,'4:3':4/3},r=A[$('#asp').value]||SW/SH;
+ let w,h;if(r>=1){h=Q;w=Math.round(Q*r)}else{w=Q;h=Math.round(Q/r)}w+=w%2;h+=h%2;
+ const s=$('#fit').value==='crop'?Math.max(w/SW,h/SH):Math.min(w/SW,h/SH),dw=SW*s,dh=SH*s,dx=(w-dw)/2,dy=(h-dh)/2;
+ const t=document.createElement('canvas');t.width=w;t.height=h;const x=t.getContext('2d',{willReadFrequently:true});x.drawImage(mc,dx,dy,dw,dh);
+ const a=x.getImageData(0,0,w,h).data;let x0=w,y0=h,x1=-1,y1=-1;
+ for(let p=0;p<w*h;p++)if(a[p*4+3]>40){const X=p%w,Y=(p/w)|0;if(X<x0)x0=X;if(X>x1)x1=X;if(Y<y0)y0=Y;if(Y>y1)y1=Y}
+ let P=null,bb=null;
+ if(x1>=0){x0=Math.max(0,x0-3);y0=Math.max(0,y0-3);x1=Math.min(w-1,x1+3);y1=Math.min(h-1,y1+3);const bw=x1-x0+1,bh=y1-y0+1,sub=new Uint8Array(bw*bh);
+  for(let y=0;y<bh;y++)for(let X=0;X<bw;X++)if(a[((y+y0)*w+X+x0)*4+3]>40)sub[y*bw+X]=1;P=mkPlan(sub,bw,bh);bb=[x0,y0,bw,bh]}
+ return{w,h,dx,dy,dw,dh,P,bb}}
+function render(c,src,T){c.fillStyle='#000';c.fillRect(0,0,T.w,T.h);c.drawImage(src,T.dx,T.dy,T.dw,T.dh);
+ if(T.P){const[x,y,w,h]=T.bb,id=c.getImageData(x,y,w,h);apply(id.data,T.P);c.putImageData(id,x,y)}}
+
+function expImg(T){const c=document.createElement('canvas');c.width=T.w;c.height=T.h;render(c.getContext('2d',{willReadFrequently:true}),media,T);
+ const f=$('#fmt').value;return new Promise((res,rej)=>c.toBlob(b=>b?res({blob:b,ext:f==='jpeg'?'jpg':f}):rej(new Error('ප්‍රමාණය විශාල වැඩියි')),'image/'+f,.95))}
+
+const MIMES=['video/mp4;codecs=avc1','video/mp4','video/webm;codecs=vp9,opus','video/webm'];
+function expVideo(T){return new Promise(async(res,rej)=>{try{
+ const oc=document.createElement('canvas');oc.width=T.w;oc.height=T.h;const ox=oc.getContext('2d',{willReadFrequently:true});
+ if(!actx){actx=new AudioContext();const s=actx.createMediaElementSource(media);adest=actx.createMediaStreamDestination();s.connect(adest)}
+ await actx.resume();const ms=oc.captureStream(30);adest.stream.getAudioTracks().forEach(t=>ms.addTrack(t));
+ const mime=MIMES.find(m=>MediaRecorder.isTypeSupported(m))||'';
+ const rec=new MediaRecorder(ms,{mimeType:mime||undefined,videoBitsPerSecond:Math.min(50e6,Math.max(1e6,T.w*T.h*30*.15))});
+ const ch=[];rec.ondataavailable=e=>e.data.size&&ch.push(e.data);
+ rec.onstop=()=>{media.pause();res({blob:new Blob(ch,{type:mime||'video/webm'}),ext:mime.includes('mp4')?'mp4':'webm'})};
+ await seek(0);let alive=true;
+ const loop=()=>{if(!alive)return;if(cancel){alive=false;rec.stop();return}render(ox,media,T);st(`${T.h>T.w?T.w:T.h}p… ${Math.round(media.currentTime/media.duration*100)}%`);
+  media.requestVideoFrameCallback?media.requestVideoFrameCallback(loop):requestAnimationFrame(loop)};
+ media.onended=()=>{alive=false;render(ox,media,T);setTimeout(()=>rec.stop(),300)};
+ rec.start();await media.play();loop()}catch(e){rej(e)}})}
+
+$('#stop').onclick=()=>{cancel=true};
+$('#go').onclick=async()=>{if(!media)return;cancel=false;$('#go').disabled=true;$('#res').innerHTML='';
+ const qs=[...document.querySelectorAll('.q:checked')].map(e=>+e.value);
+ for(const Q of qs){if(cancel)break;st(`${Q}p සූදානම් කරමින්…`);
+  try{const T=target(Q),o=kind==='v'?await expVideo(T):await expImg(T),a=document.createElement('a');
+   a.href=URL.createObjectURL(o.blob);a.download=`slvpwmr_${Q}p.${o.ext}`;a.textContent=`⬇ ${a.download} (${(o.blob.size/1048576).toFixed(1)} MB)`;$('#res').appendChild(a)}
+  catch(e){st(`${Q}p අසාර්ථකයි: ${e.message}`);await new Promise(r=>setTimeout(r,1500))}}
+ media.onended=null;if(kind==='v')media.onseeked=draw;$('#go').disabled=false;st('අවසන්');draw()};
+</script></body></html>
